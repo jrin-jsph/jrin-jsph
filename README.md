@@ -2,6 +2,9 @@
   <img src="assets/intro.svg" width="99%" alt="Introduction">
 </p>
 <p align="center">
+  <img src="assets/tools.svg" width="99%" alt="Tools">
+</p>
+<p align="center">
   <img src="assets/graph.svg" width="99%" alt="Contributions and streaks">
 </p>
 <p align="center">
