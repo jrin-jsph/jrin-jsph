@@ -29,8 +29,7 @@ jobs:
           FRAMEWORKS: "React, Node.js, Express, Django"
           DATABASES: "MySQL, MongoDB, Firebase"
           LINKEDIN: "https://www.linkedin.com/in/jerrin-joseph-626b5a382"
-          EMAIL: ""
-          PORTFOLIO: ""
+          EMAIL: "jerrinjosephanchil28@gmail.com"
         run: |
           python3 - <<'PY'
           import datetime, json, os, re, textwrap, urllib.request
@@ -110,35 +109,6 @@ jobs:
                            f'fill="{shades[d["contributionLevel"]]}"/>')
           save("graph", 282, body)
 
-          # Language bar
-          sizes = {}
-          for r in repos:
-              for e in r["languages"]["edges"]:
-                  sizes[e["node"]["name"]] = sizes.get(e["node"]["name"], 0) + e["size"]
-          total = sum(sizes.values())
-          top = sorted(sizes.items(), key=lambda kv: -kv[1])[:4]
-          other = total - sum(v for _, v in top)
-          if other:
-              top.append(("Other", other))
-          body = label(48, 46, "Languages")
-          x = 48
-          for i, (name, size) in enumerate(top):
-              colour = ["#ededed", "#a8a8a8", "#767676", "#4c4c4c", "#2e2e2e"][i]
-              width = 864 * size / total
-              body += f'<rect x="{x:.1f}" y="64" width="{max(width - 3, 2):.1f}" height="6" rx="3" fill="{colour}"/>'
-              x += width
-              lx = 48 + i * 176
-              body += f'<circle cx="{lx + 4}" cy="97" r="4" fill="{colour}"/>' + text(lx + 16, 101, f"{name[:14]}  {size / total:.0%}", 12)
-          save("languages", 128, body)
-
-          # Two selected repositories
-          shown = [r for r in repos if r["name"].lower() != USER.lower()][:2]
-          for n in range(2):
-              body = ""
-              if n < len(shown):
-                  body = text(237, 42, shown[n]["name"][:40], 16, "#fafafa", 600, "middle")
-              save(f"repo{n + 1}", 72, body, 474)
-
           def env(key):
               return os.environ.get(key, "").strip()
 
@@ -156,15 +126,6 @@ jobs:
               name = datetime.date(2000, int(key[5:]), 1).strftime("%b")
               body += text(x + 26, 212, name, 11, "#6b6b6b", anchor="middle")
           save("monthly", 236, body)
-
-          # Recent activity
-          recent = [r for r in u["recent"]["nodes"] if r["name"].lower() != USER.lower() and r["pushedAt"]][:4]
-          body = label(48, 46, "Recent activity")
-          for i, r in enumerate(recent):
-              y = 88 + i * 34
-              when = datetime.date.fromisoformat(r["pushedAt"][:10]).strftime("%d %b %Y")
-              body += text(48, y, r["name"][:50], 15, "#fafafa") + text(912, y, "pushed " + when, 12, "#6b6b6b", anchor="end")
-          save("recent", 214, body)
 
           def two_column(name, title, rows):
               rows = [(k, v) for k, v in rows if v]
@@ -245,23 +206,29 @@ jobs:
               page += row(image("tools", "Tools"))
           page += row(image("graph", "Contributions and streaks"))
           page += row(image("monthly", "Contributions by month"))
-          page += row(image("languages", "Languages"))
-          if shown:
-              tabs = f"https://github.com/{USER}?tab=repositories"
-              page += row(*[link(f"https://github.com/{USER}/{r['name']}", image(f"repo{n + 1}", r["name"], "49%")) for n, r in enumerate(shown)])
-          if recent:
-              page += row(image("recent", "Recent activity"))
-
           def web(url):
               return url if url.startswith("http") else "https://" + url
 
+          SI = CDN + "simple-icons@13.21.0/icons/"
           contacts = []
-          for key, title, make in (("LINKEDIN", "LinkedIn", web), ("EMAIL", "Email", lambda v: "mailto:" + v), ("PORTFOLIO", "Portfolio", web)):
-              if env(key):
-                  slug = title.lower()
-                  save(slug, 48, text(80, 29, title, 14, "#fafafa", 600, "middle"), 160)
-                  contacts.append(link(make(env(key)), image(slug, title, "140")))
+          for key, title, url, make in (
+                  ("LINKEDIN", "LinkedIn", DEVICON.format("linkedin"), web),
+                  ("EMAIL", "Email", SI + "gmail.svg", lambda v: "mailto:" + v)):
+              if not env(key):
+                  continue
+              LOGOS[title.lower()] = url
+              icon = logo(title.lower())
+              if not icon:
+                  continue
+              slug = title.lower()
+              save(slug, 64, f'<title>{title}</title><svg x="18" y="18" width="28" height="28" viewBox="{icon[0]}" fill="#ededed">{icon[1]}</svg>', 64)
+              contacts.append(link(make(env(key)), image(slug, title, "56")))
           if contacts:
+              with open("assets/contact.svg", "w", encoding="utf-8") as f:
+                  f.write('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="40" viewBox="0 0 240 40" '
+                          'font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">'
+                          + text(120, 28, "CONTACT ME", 12, "#7d8590", 600, "middle", 3) + "</svg>")
+              page += row(image("contact", "Contact me", "240"))
               page += row(*contacts)
 
           with open("README.md", "w", encoding="utf-8") as f:
