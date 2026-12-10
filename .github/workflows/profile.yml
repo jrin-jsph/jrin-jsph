@@ -1,0 +1,133 @@
+name: Update profile cards
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 0 * * *"   # daily, 6:00 AM IST
+  push:
+    paths: [".github/workflows/profile.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Draw cards
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_USER: ${{ github.repository_owner }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, textwrap, urllib.request
+          from html import escape
+
+          USER = os.environ["GH_USER"]
+          QUERY = """query($u:String!){user(login:$u){name bio location avatarUrl(size:600) followers{totalCount}
+           repositories(first:100,privacy:PUBLIC,ownerAffiliations:OWNER,isFork:false,orderBy:{field:STARGAZERS,direction:DESC}){
+            totalCount nodes{name description stargazerCount forkCount primaryLanguage{name color}}}
+           contributionsCollection{contributionCalendar{totalContributions weeks{contributionDays{date contributionLevel}}}}}}"""
+
+          req = urllib.request.Request("https://api.github.com/graphql",
+              json.dumps({"query": QUERY, "variables": {"u": USER}}).encode(),
+              {"Authorization": "bearer " + os.environ["GH_TOKEN"]})
+          res = json.load(urllib.request.urlopen(req))
+          if res.get("errors"):
+              raise SystemExit(res["errors"])
+          u = res["data"]["user"]
+          repos = u["repositories"]["nodes"]
+
+          def text(x, y, s, size=14, fill="#c9d1d9", weight=400, anchor="start"):
+              return (f'<text x="{x}" y="{y}" font-size="{size}" fill="{fill}" font-weight="{weight}" '
+                      f'text-anchor="{anchor}">{escape(str(s))}</text>')
+
+          def box(x, y, w, h, fill="#161616"):
+              return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="12" fill="{fill}" stroke="#2b2b2b"/>'
+
+          def save(name, w, h, body):
+              with open(f"assets/{name}.svg", "w", encoding="utf-8") as f:
+                  f.write(f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
+                          f'font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">{body}</svg>')
+
+          def wrap(s, width, lines):
+              return textwrap.wrap(s or "", width, max_lines=lines, placeholder="...")
+
+          os.makedirs("assets", exist_ok=True)
+
+          # Intro card
+          body = box(.5, .5, 968, 219) + text(36, 40, f"{USER} / README.md", 11, "#7d8590") + text(36, 84, "Howdy!", 24, "#fff", 600)
+          y = 122
+          name = u["name"] or USER
+          place = f" from {u['location']}" if u["location"] else ""
+          for line in wrap(f"I'm {name}{place}.", 125, 1):
+              body += text(36, y, line); y += 22
+          for line in wrap(u["bio"], 125, 3):
+              body += text(36, y + 10, line); y += 22
+          save("intro", 969, 220, body)
+
+          # Skills card (languages used in your repositories)
+          langs = {}
+          for r in repos:
+              l = r["primaryLanguage"]
+              if l:
+                  count, colour = langs.get(l["name"], (0, l["color"] or "#888"))
+                  langs[l["name"]] = (count + 1, colour)
+          body = box(.5, .5, 291, 219) + text(24, 38, "Languages", 15, "#fff", 600)
+          for i, (lang, (_, colour)) in enumerate(sorted(langs.items(), key=lambda kv: -kv[1][0])[:8]):
+              x, y = 51 + (i % 4) * 63, 86 + (i // 2 // 2) * 80
+              short = {"JavaScript": "JS", "TypeScript": "TS", "Python": "Py", "HTML": "HTML", "CSS": "CSS",
+                       "C++": "C++", "C#": "C#", "C": "C", "Jupyter Notebook": "Jup"}.get(lang, lang[:3])
+              body += f'<circle cx="{x}" cy="{y}" r="26" fill="#1e1e1e" stroke="{colour}" stroke-width="4"/>'
+              body += text(x, y + 4, short, 12, "#fff", 600, "middle") + text(x, y + 44, lang[:10], 10, "#8b949e", 400, "middle")
+          save("skills", 292, 220, body)
+
+          # Contribution card
+          cal = u["contributionsCollection"]["contributionCalendar"]
+          shades = {"NONE": "#262626", "FIRST_QUARTILE": "#0e4429", "SECOND_QUARTILE": "#006d32",
+                    "THIRD_QUARTILE": "#26a641", "FOURTH_QUARTILE": "#39d353"}
+          body = box(.5, .5, 666, 219) + text(36, 52, f"{cal['totalContributions']:,} contributions in the last year", 22, "#fff", 600)
+          month, last_x = None, 0
+          for i, week in enumerate(cal["weeks"][-53:]):
+              x = 36 + i * 11.3
+              m = week["contributionDays"][0]["date"][5:7]
+              if m != month and x - last_x > 28 and x < 610:
+                  label = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()[int(m) - 1]
+                  body += text(x, 94, label, 11); last_x = x
+              month = m
+              for d in week["contributionDays"]:
+                  # row = weekday, Sunday first
+                  import datetime
+                  row = datetime.date.fromisoformat(d["date"]).isoweekday() % 7
+                  body += f'<rect x="{x:.1f}" y="{104 + row * 11.3:.1f}" width="9" height="9" rx="2" fill="{shades[d["contributionLevel"]]}"/>'
+          save("graph", 667, 220, body)
+
+          # Popular repositories card
+          body = box(.5, .5, 666, 249) + text(24, 44, "Popular repositories", 22, "#fff", 600)
+          shown = [r for r in repos if r["name"].lower() != USER.lower()][:2]
+          for i, r in enumerate(shown):
+              x = 24 + i * 315
+              body += box(x, 70, 303, 160, "#1e1e1e") + text(x + 20, 104, r["name"][:24], 15, "#fff", 600)
+              body += f'<rect x="{x+241}" y="90" width="46" height="18" rx="9" fill="none" stroke="#3d444d"/>' + text(x + 264, 103, "Public", 10, "#8b949e", 400, "middle")
+              for n, line in enumerate(wrap(r["description"] or "No description yet.", 40, 3)):
+                  body += text(x + 20, 134 + n * 20, line, 13, "#8b949e")
+              body += text(x + 20, 210, f"☆ {r['stargazerCount']}    ⑂ {r['forkCount']}", 13)
+          save("repos", 667, 250, body)
+
+          # Stats card
+          body = box(.5, .5, 291, 249) + text(24, 40, "Stats", 15, "#fff", 600)
+          stats = [("Public repositories", u["repositories"]["totalCount"]), ("Stars earned", sum(r["stargazerCount"] for r in repos)),
+                   ("Followers", u["followers"]["totalCount"])]
+          for i, (label, value) in enumerate(stats):
+              y = 94 + i * 52
+              body += text(24, y, label, 14, "#8b949e") + text(268, y, value, 22, "#fff", 600, "end")
+          save("stats", 292, 250, body)
+          PY
+      - name: Save cards
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets
+          git diff --cached --quiet || git commit -m "Update profile cards"
+          git push
