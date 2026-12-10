@@ -11,15 +11,9 @@
   <img src="assets/monthly.svg" width="99%" alt="Contributions by month">
 </p>
 <p align="center">
-  <img src="assets/languages.svg" width="99%" alt="Languages">
+  <img src="assets/contact.svg" width="240" alt="Contact me">
 </p>
 <p align="center">
-  <a href="https://github.com/jrin-jsph/Axial"><img src="assets/repo1.svg" width="49%" alt="Axial"></a>
-  <a href="https://github.com/jrin-jsph/nex-club"><img src="assets/repo2.svg" width="49%" alt="nex-club"></a>
-</p>
-<p align="center">
-  <img src="assets/recent.svg" width="99%" alt="Recent activity">
-</p>
-<p align="center">
-  <a href="https://www.linkedin.com/in/jerrin-joseph-626b5a382"><img src="assets/linkedin.svg" width="140" alt="LinkedIn"></a>
+  <a href="https://www.linkedin.com/in/jerrin-joseph-626b5a382"><img src="assets/linkedin.svg" width="56" alt="LinkedIn"></a>
+  <a href="mailto:jerrinjosephanchil28@gmail.com"><img src="assets/email.svg" width="56" alt="Email"></a>
 </p>
