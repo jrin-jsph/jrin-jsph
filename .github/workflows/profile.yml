@@ -24,7 +24,8 @@ jobs:
           LEARNING: ""
           BUILDING: ""
           LOOKING_FOR: ""
-          EDITORS: "IntelliJ IDEA, PyCharm, Android Studio"
+          LANGUAGES: "Java, Python, C"
+          EDITORS: "VS Code, Antigravity, Jupyter Notebook, BlueJ"
           FRAMEWORKS: "React, Node.js, Express, Django"
           DATABASES: "MySQL, MongoDB, Firebase"
           LINKEDIN: "https://www.linkedin.com/in/jerrin-joseph-626b5a382"
@@ -32,7 +33,7 @@ jobs:
           PORTFOLIO: ""
         run: |
           python3 - <<'PY'
-          import datetime, json, os, textwrap, urllib.request
+          import datetime, json, os, re, textwrap, urllib.request
           from html import escape
 
           USER = os.environ["GH_USER"]
@@ -180,21 +181,33 @@ jobs:
 
           has_about = two_column("about", "About me", [("Learning", env("LEARNING")), ("Building", env("BUILDING")), ("Looking for", env("LOOKING_FOR"))])
 
-          ICONS = "https://cdn.jsdelivr.net/npm/simple-icons@13.21.0/icons/"
-          ALIASES = {"c++": "cplusplus", "c#": "csharp", "html": "html5", "css": "css3", "vscode": "visualstudiocode",
-                     "vs code": "visualstudiocode", "postgres": "postgresql", "react native": "react", "tailwind": "tailwindcss"}
+          CDN = "https://cdn.jsdelivr.net/npm/"
+          DEVICON = CDN + "devicon@2.16.0/icons/{0}/{0}-plain.svg"
+          LOGOS = {"java": DEVICON.format("java"), "python": DEVICON.format("python"), "c": DEVICON.format("c"),
+                   "vs code": DEVICON.format("vscode"), "jupyter notebook": DEVICON.format("jupyter"),
+                   "antigravity": CDN + "@lobehub/icons-static-svg@1.107.0/icons/antigravity.svg"}
+
+          for name, slug in (("react", "react"), ("node.js", "nodedotjs"), ("express", "express"), ("django", "django"),
+                             ("mysql", "mysql"), ("mongodb", "mongodb"), ("firebase", "firebase")):
+              LOGOS[name] = CDN + "simple-icons@13.21.0/icons/" + slug + ".svg"
 
           def logo(name):
-              key = name.lower()
-              slug = ALIASES.get(key, key.replace(".", "dot").replace(" ", "").replace("-", ""))
-              try:
-                  svg = urllib.request.urlopen(ICONS + slug + ".svg").read().decode()
-              except Exception:
+              url = LOGOS.get(name.lower())
+              if not url:
                   return None
-              return svg.split(' d="')[1].split('"')[0]
+              try:
+                  svg = urllib.request.urlopen(url).read().decode()
+              except Exception as error:
+                  print("::warning::No logo for", name, error)
+                  return None
+              box = re.search(r'viewBox="([^"]+)"', svg).group(1)
+              inner = svg[svg.index(">", svg.index("<svg")) + 1:svg.rindex("</svg>")]
+              inner = re.sub(r'<title>.*?</title>|\s(fill|style)="[^"]*"', "", inner)
+              return box, inner
 
           def tool_card(rows):
               rows = [(k, [t.strip() for t in v.split(",") if t.strip()]) for k, v in rows]
+              rows = [(k, [(n, i) for n in v if (i := logo(n))]) for k, v in rows]
               rows = [(k, v) for k, v in rows if v]
               if not rows:
                   return False
@@ -202,22 +215,18 @@ jobs:
               for key, names in rows:
                   body += text(48, y + 27, key, 13, "#6b6b6b")
                   x = 220
-                  for name in names:
-                      path = logo(name)
-                      width = 44 if path else len(name) * 8 + 28
+                  for name, icon in names:
+                      width = 44
                       if x + width > 912:
                           x, y = 220, y + 58
                       body += f'<g><title>{escape(name)}</title><rect x="{x}" y="{y}" width="{width}" height="44" rx="10" fill="#141414" stroke="#232323"/>'
-                      if path:
-                          body += f'<path transform="translate({x + 10} {y + 10})" fill="#ededed" d="{path}"/></g>'
-                      else:
-                          body += text(x + width / 2, y + 27, name, 13, "#ededed", 400, "middle") + "</g>"
+                      body += f'<svg x="{x + 10}" y="{y + 10}" width="24" height="24" viewBox="{icon[0]}" fill="#ededed" color="#ededed">{icon[1]}</svg></g>'
                       x += width + 12
                   y += 62
               save("tools", y + 12, body)
               return True
 
-          has_tools = tool_card([("Editors", env("EDITORS")), ("Frameworks", env("FRAMEWORKS")), ("Databases", env("DATABASES"))])
+          has_tools = tool_card([("Languages", env("LANGUAGES")), ("Editors", env("EDITORS")), ("Frameworks", env("FRAMEWORKS")), ("Databases", env("DATABASES"))])
 
           # README
           def image(name, alt, width="99%"):
