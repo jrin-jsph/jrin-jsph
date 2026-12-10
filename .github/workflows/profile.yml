@@ -69,14 +69,19 @@ jobs:
 
           os.makedirs("assets", exist_ok=True)
 
-          # Intro
-          body = label(48, 52, USER) + text(48, 102, u["name"] or USER, 34, "#fafafa", 600)
-          y = 138
-          for line in wrap(os.environ.get("BIO", "").strip() or u["bio"], 105, 2):
-              body += text(48, y, line, 15); y += 24
+          # Intro (centred)
+          title, _, rest = (u["name"] or USER).strip().partition("\n")
+          tagline = os.environ.get("BIO", "").strip() or u["bio"] or ""
+          lines = wrap(rest.strip(), 100, 2) + wrap(tagline, 100, 2)
+          y = 62 if lines else 80
+          body = text(480, 48, USER.upper(), 11, "#6b6b6b", 600, "middle", 2)
+          body += text(480, y + 42, title.strip(), 34, "#fafafa", 600, "middle")
+          y += 80
+          for line in lines:
+              body += text(480, y, line, 15, anchor="middle"); y += 24
           if u["location"]:
-              body += text(912, 52, u["location"], 12, "#6b6b6b", anchor="end")
-          save("intro", 200, body)
+              body += text(480, max(200, len(lines) * 24 + 160) - 16, u["location"], 12, "#6b6b6b", anchor="middle")
+          save("intro", max(200, len(lines) * 24 + 160), body)
 
           # Contributions and streaks
           cal = u["contributionsCollection"]["contributionCalendar"]
