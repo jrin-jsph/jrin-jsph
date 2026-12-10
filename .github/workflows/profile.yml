@@ -19,16 +19,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_USER: ${{ github.repository_owner }}
+          # ---- TYPE YOUR DETAILS BETWEEN THE QUOTES. Blank ones stay hidden. ----
+          BIO: ""
+          LEARNING: ""
+          BUILDING: ""
+          LOOKING_FOR: ""
+          EDITORS: ""
+          FRAMEWORKS: ""
+          DATABASES: ""
+          LINKEDIN: "https://www.linkedin.com/in/jerrin-joseph-626b5a382"
+          EMAIL: ""
+          PORTFOLIO: ""
         run: |
           python3 - <<'PY'
-          import base64, json, os, textwrap, urllib.request
+          import datetime, json, os, textwrap, urllib.request
           from html import escape
 
           USER = os.environ["GH_USER"]
-          QUERY = """query($u:String!){user(login:$u){name bio location avatarUrl(size:600) followers{totalCount}
+          QUERY = """query($u:String!){user(login:$u){name bio location
            repositories(first:100,privacy:PUBLIC,ownerAffiliations:OWNER,isFork:false,orderBy:{field:STARGAZERS,direction:DESC}){
-            totalCount nodes{name description stargazerCount forkCount primaryLanguage{name color}}}
-           contributionsCollection{contributionCalendar{totalContributions weeks{contributionDays{date contributionLevel}}}}}}"""
+            nodes{name description primaryLanguage{name} languages(first:20){edges{size node{name}}}}}
+           recent:repositories(first:6,privacy:PUBLIC,ownerAffiliations:OWNER,isFork:false,orderBy:{field:PUSHED_AT,direction:DESC}){nodes{name pushedAt}}
+           contributionsCollection{contributionCalendar{totalContributions weeks{contributionDays{date contributionCount contributionLevel}}}}}}"""
 
           req = urllib.request.Request("https://api.github.com/graphql",
               json.dumps({"query": QUERY, "variables": {"u": USER}}).encode(),
@@ -39,95 +51,212 @@ jobs:
           u = res["data"]["user"]
           repos = u["repositories"]["nodes"]
 
-          def text(x, y, s, size=14, fill="#c9d1d9", weight=400, anchor="start"):
+          def text(x, y, s, size=14, fill="#a1a1a1", weight=400, anchor="start", space=0):
               return (f'<text x="{x}" y="{y}" font-size="{size}" fill="{fill}" font-weight="{weight}" '
-                      f'text-anchor="{anchor}">{escape(str(s))}</text>')
+                      f'letter-spacing="{space}" text-anchor="{anchor}">{escape(str(s))}</text>')
 
-          def box(x, y, w, h, fill="#161616"):
-              return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="12" fill="{fill}" stroke="#2b2b2b"/>'
+          def label(x, y, s):
+              return text(x, y, s.upper(), 11, "#6b6b6b", 600, space=2)
 
-          def save(name, w, h, body):
+          def save(name, h, body, w=960):
+              card = f'<rect x=".5" y=".5" width="{w-1}" height="{h-1}" rx="16" fill="#0c0c0c" stroke="#232323"/>'
               with open(f"assets/{name}.svg", "w", encoding="utf-8") as f:
                   f.write(f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
-                          f'font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">{body}</svg>')
+                          f'font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">{card}{body}</svg>')
 
           def wrap(s, width, lines):
               return textwrap.wrap(s or "", width, max_lines=lines, placeholder="...")
 
           os.makedirs("assets", exist_ok=True)
 
-          # Intro card
-          body = box(.5, .5, 968, 219) + text(36, 40, f"{USER} / README.md", 11, "#7d8590") + text(36, 84, "Howdy!", 24, "#fff", 600)
-          y = 122
-          name = u["name"] or USER
-          place = f" from {u['location']}" if u["location"] else ""
-          for line in wrap(f"I'm {name}{place}.", 125, 1):
-              body += text(36, y, line); y += 22
-          for line in wrap(u["bio"], 125, 3):
-              body += text(36, y + 10, line); y += 22
-          save("intro", 969, 220, body)
+          # Intro
+          body = label(48, 52, USER) + text(48, 102, u["name"] or USER, 34, "#fafafa", 600)
+          y = 138
+          for line in wrap(os.environ.get("BIO", "").strip() or u["bio"], 105, 2):
+              body += text(48, y, line, 15); y += 24
+          if u["location"]:
+              body += text(912, 52, u["location"], 12, "#6b6b6b", anchor="end")
+          save("intro", 200, body)
 
-          # Skills card (languages used in your repositories)
-          langs = {}
-          for r in repos:
-              l = r["primaryLanguage"]
-              if l:
-                  count, colour = langs.get(l["name"], (0, l["color"] or "#888"))
-                  langs[l["name"]] = (count + 1, colour)
-          body = box(.5, .5, 291, 219) + text(24, 38, "Languages", 15, "#fff", 600)
-          for i, (lang, (_, colour)) in enumerate(sorted(langs.items(), key=lambda kv: -kv[1][0])[:8]):
-              x, y = 51 + (i % 4) * 63, 86 + (i // 2 // 2) * 80
-              short = {"JavaScript": "JS", "TypeScript": "TS", "Python": "Py", "HTML": "HTML", "CSS": "CSS",
-                       "C++": "C++", "C#": "C#", "C": "C", "Jupyter Notebook": "Jup"}.get(lang, lang[:3])
-              body += f'<circle cx="{x}" cy="{y}" r="26" fill="#1e1e1e" stroke="{colour}" stroke-width="4"/>'
-              body += text(x, y + 4, short, 12, "#fff", 600, "middle") + text(x, y + 44, lang[:10], 10, "#8b949e", 400, "middle")
-          save("skills", 292, 220, body)
-
-          # Contribution card
+          # Contributions and streaks
           cal = u["contributionsCollection"]["contributionCalendar"]
-          shades = {"NONE": "#262626", "FIRST_QUARTILE": "#0e4429", "SECOND_QUARTILE": "#006d32",
-                    "THIRD_QUARTILE": "#26a641", "FOURTH_QUARTILE": "#39d353"}
-          body = box(.5, .5, 666, 219) + text(36, 52, f"{cal['totalContributions']:,} contributions in the last year", 22, "#fff", 600)
-          month, last_x = None, 0
+          days = [d for w in cal["weeks"] for d in w["contributionDays"]]
+          longest = run = 0
+          for d in days:
+              run = run + 1 if d["contributionCount"] else 0
+              longest = max(longest, run)
+          past = days if days and days[-1]["contributionCount"] else days[:-1]
+          current = 0
+          for d in reversed(past):
+              if not d["contributionCount"]:
+                  break
+              current += 1
+          body = label(48, 52, "Contributions, last year") + text(48, 100, f"{cal['totalContributions']:,}", 34, "#fafafa", 600)
+          best = max((d["contributionCount"] for d in days), default=0)
+          for x, value, name in ((540, f"{current}d", "Current streak"), (690, f"{longest}d", "Longest streak"), (840, best, "Best day")):
+              body += text(x + 72, 96, value, 24, "#fafafa", 600, "end") + text(x + 72, 52, name.upper(), 10, "#6b6b6b", 600, "end", 1.5)
+          shades = {"NONE": "#1a1a1a", "FIRST_QUARTILE": "#3a3a3a", "SECOND_QUARTILE": "#636363",
+                    "THIRD_QUARTILE": "#9a9a9a", "FOURTH_QUARTILE": "#ededed"}
           for i, week in enumerate(cal["weeks"][-53:]):
-              x = 36 + i * 11.3
-              m = week["contributionDays"][0]["date"][5:7]
-              if m != month and x - last_x > 28 and x < 610:
-                  label = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()[int(m) - 1]
-                  body += text(x, 94, label, 11); last_x = x
-              month = m
               for d in week["contributionDays"]:
-                  # row = weekday, Sunday first
-                  import datetime
                   row = datetime.date.fromisoformat(d["date"]).isoweekday() % 7
-                  body += f'<rect x="{x:.1f}" y="{104 + row * 11.3:.1f}" width="9" height="9" rx="2" fill="{shades[d["contributionLevel"]]}"/>'
-          save("graph", 667, 220, body)
+                  body += (f'<rect x="{48 + i * 16.4:.1f}" y="{132 + row * 16.4:.1f}" width="12" height="12" rx="3" '
+                           f'fill="{shades[d["contributionLevel"]]}"/>')
+          save("graph", 282, body)
 
-          # Popular repositories card
-          body = box(.5, .5, 666, 249) + text(24, 44, "Popular repositories", 22, "#fff", 600)
+          # Language bar
+          sizes = {}
+          for r in repos:
+              for e in r["languages"]["edges"]:
+                  sizes[e["node"]["name"]] = sizes.get(e["node"]["name"], 0) + e["size"]
+          total = sum(sizes.values())
+          top = sorted(sizes.items(), key=lambda kv: -kv[1])[:4]
+          other = total - sum(v for _, v in top)
+          if other:
+              top.append(("Other", other))
+          body = label(48, 46, "Languages")
+          x = 48
+          for i, (name, size) in enumerate(top):
+              colour = ["#ededed", "#a8a8a8", "#767676", "#4c4c4c", "#2e2e2e"][i]
+              width = 864 * size / total
+              body += f'<rect x="{x:.1f}" y="64" width="{max(width - 3, 2):.1f}" height="6" rx="3" fill="{colour}"/>'
+              x += width
+              lx = 48 + i * 176
+              body += f'<circle cx="{lx + 4}" cy="97" r="4" fill="{colour}"/>' + text(lx + 16, 101, f"{name[:14]}  {size / total:.0%}", 12)
+          save("languages", 128, body)
+
+          # Two selected repositories
           shown = [r for r in repos if r["name"].lower() != USER.lower()][:2]
-          for i, r in enumerate(shown):
-              x = 24 + i * 315
-              body += box(x, 70, 303, 160, "#1e1e1e") + text(x + 20, 104, r["name"][:24], 15, "#fff", 600)
-              body += f'<rect x="{x+241}" y="90" width="46" height="18" rx="9" fill="none" stroke="#3d444d"/>' + text(x + 264, 103, "Public", 10, "#8b949e", 400, "middle")
-              for n, line in enumerate(wrap(r["description"] or "No description yet.", 40, 3)):
-                  body += text(x + 20, 134 + n * 20, line, 13, "#8b949e")
-              body += text(x + 20, 210, f"☆ {r['stargazerCount']}    ⑂ {r['forkCount']}", 13)
-          save("repos", 667, 250, body)
+          for n in range(2):
+              body = ""
+              if n < len(shown):
+                  body = text(237, 42, shown[n]["name"][:40], 16, "#fafafa", 600, "middle")
+              save(f"repo{n + 1}", 72, body, 474)
 
-          # Stats card
-          body = box(.5, .5, 291, 249) + text(24, 40, "Stats", 15, "#fff", 600)
-          stats = [("Public repositories", u["repositories"]["totalCount"]), ("Stars earned", sum(r["stargazerCount"] for r in repos)),
-                   ("Followers", u["followers"]["totalCount"])]
-          for i, (label, value) in enumerate(stats):
-              y = 94 + i * 52
-              body += text(24, y, label, 14, "#8b949e") + text(268, y, value, 22, "#fff", 600, "end")
-          save("stats", 292, 250, body)
+          def env(key):
+              return os.environ.get(key, "").strip()
+
+          # Monthly chart
+          months = {}
+          for d in days:
+              months[d["date"][:7]] = months.get(d["date"][:7], 0) + d["contributionCount"]
+          months = sorted(months.items())[-12:]
+          peak = max([v for _, v in months] + [1])
+          body = label(48, 46, "Contributions by month")
+          for i, (key, value) in enumerate(months):
+              x, h = 56 + i * 72, max(value / peak * 110, 2)
+              body += f'<rect x="{x}" y="{190 - h:.1f}" width="52" height="{h:.1f}" rx="2" fill="{"#ededed" if value == peak else "#4c4c4c"}"/>'
+              body += text(x + 26, 182 - h, value, 11, "#a1a1a1", anchor="middle")
+              name = datetime.date(2000, int(key[5:]), 1).strftime("%b")
+              body += text(x + 26, 212, name, 11, "#6b6b6b", anchor="middle")
+          save("monthly", 236, body)
+
+          # Recent activity
+          recent = [r for r in u["recent"]["nodes"] if r["name"].lower() != USER.lower() and r["pushedAt"]][:4]
+          body = label(48, 46, "Recent activity")
+          for i, r in enumerate(recent):
+              y = 88 + i * 34
+              when = datetime.date.fromisoformat(r["pushedAt"][:10]).strftime("%d %b %Y")
+              body += text(48, y, r["name"][:50], 15, "#fafafa") + text(912, y, "pushed " + when, 12, "#6b6b6b", anchor="end")
+          save("recent", 214, body)
+
+          def two_column(name, title, rows):
+              rows = [(k, v) for k, v in rows if v]
+              if not rows:
+                  return False
+              body, y = label(48, 46, title), 86
+              for key, value in rows:
+                  body += text(48, y, key, 13, "#6b6b6b")
+                  for line in wrap(value, 95, 2):
+                      body += text(220, y, line, 14, "#d4d4d4"); y += 22
+                  y += 12
+              save(name, y, body)
+              return True
+
+          has_about = two_column("about", "About me", [("Learning", env("LEARNING")), ("Building", env("BUILDING")), ("Looking for", env("LOOKING_FOR"))])
+
+          ICONS = "https://cdn.jsdelivr.net/npm/simple-icons@13.21.0/icons/"
+          ALIASES = {"c++": "cplusplus", "c#": "csharp", "html": "html5", "css": "css3", "vscode": "visualstudiocode",
+                     "vs code": "visualstudiocode", "postgres": "postgresql", "react native": "react", "tailwind": "tailwindcss"}
+
+          def logo(name):
+              key = name.lower()
+              slug = ALIASES.get(key, key.replace(".", "dot").replace(" ", "").replace("-", ""))
+              try:
+                  svg = urllib.request.urlopen(ICONS + slug + ".svg").read().decode()
+              except Exception:
+                  return None
+              return svg.split(' d="')[1].split('"')[0]
+
+          def tool_card(rows):
+              rows = [(k, [t.strip() for t in v.split(",") if t.strip()]) for k, v in rows]
+              rows = [(k, v) for k, v in rows if v]
+              if not rows:
+                  return False
+              body, y = label(48, 46, "Tools"), 74
+              for key, names in rows:
+                  body += text(48, y + 27, key, 13, "#6b6b6b")
+                  x = 220
+                  for name in names:
+                      path = logo(name)
+                      width = 44 if path else len(name) * 8 + 28
+                      if x + width > 912:
+                          x, y = 220, y + 58
+                      body += f'<g><title>{escape(name)}</title><rect x="{x}" y="{y}" width="{width}" height="44" rx="10" fill="#141414" stroke="#232323"/>'
+                      if path:
+                          body += f'<path transform="translate({x + 10} {y + 10})" fill="#ededed" d="{path}"/></g>'
+                      else:
+                          body += text(x + width / 2, y + 27, name, 13, "#ededed", 400, "middle") + "</g>"
+                      x += width + 12
+                  y += 62
+              save("tools", y + 12, body)
+              return True
+
+          has_tools = tool_card([("Editors", env("EDITORS")), ("Frameworks", env("FRAMEWORKS")), ("Databases", env("DATABASES"))])
+
+          # README
+          def image(name, alt, width="99%"):
+              return f'<img src="assets/{name}.svg" width="{width}" alt="{alt}">'
+
+          def row(*items):
+              return '<p align="center">\n  ' + "\n  ".join(items) + "\n</p>\n"
+
+          def link(url, inner):
+              return f'<a href="{escape(url)}">{inner}</a>'
+
+          page = row(image("intro", "Introduction"))
+          if has_about:
+              page += row(image("about", "About me"))
+          if has_tools:
+              page += row(image("tools", "Tools"))
+          page += row(image("graph", "Contributions and streaks"))
+          page += row(image("monthly", "Contributions by month"))
+          page += row(image("languages", "Languages"))
+          if shown:
+              tabs = f"https://github.com/{USER}?tab=repositories"
+              page += row(*[link(f"https://github.com/{USER}/{r['name']}", image(f"repo{n + 1}", r["name"], "49%")) for n, r in enumerate(shown)])
+          if recent:
+              page += row(image("recent", "Recent activity"))
+
+          def web(url):
+              return url if url.startswith("http") else "https://" + url
+
+          contacts = []
+          for key, title, make in (("LINKEDIN", "LinkedIn", web), ("EMAIL", "Email", lambda v: "mailto:" + v), ("PORTFOLIO", "Portfolio", web)):
+              if env(key):
+                  slug = title.lower()
+                  save(slug, 48, text(80, 29, title, 14, "#fafafa", 600, "middle"), 160)
+                  contacts.append(link(make(env(key)), image(slug, title, "140")))
+          if contacts:
+              page += row(*contacts)
+
+          with open("README.md", "w", encoding="utf-8") as f:
+              f.write(page)
           PY
       - name: Save cards
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets
+          git add assets README.md
           git diff --cached --quiet || git commit -m "Update profile cards"
           git push
